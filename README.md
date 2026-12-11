@@ -1,62 +1,78 @@
-| Supported Targets | ESP32 | ESP32-C2 | ESP32-C3 | ESP32-C5 | ESP32-C6 | ESP32-C61 | ESP32-H2 | ESP32-P4 | ESP32-S2 | ESP32-S3 |
-| ----------------- | ----- | -------- | -------- | -------- | -------- | --------- | -------- | -------- | -------- | -------- |
+# ESP32 Embedded Systems Final Project
 
-# ADC Single Read Example
+This project is an ESP-IDF application that reads a potentiometer with the
+ESP32 ADC and uses the reading to control the position of a motor or servo
+through a 50 Hz PWM signal. A push button temporarily takes control of the
+motor and moves it between two predefined positions.
 
-(See the README.md file in the upper level 'examples' directory for more information about examples.)
+## What the code does
 
-This example demonstrates the following:
+When the board starts, the program:
 
-- How to obtain a oneshot ADC reading from a GPIO pin using the ADC oneshot mode driver
-- How to use the ADC Calibration functions to obtain a calibrated result (in mV)
+- Prints information about the ESP32 chip, flash memory, and available heap.
+- Configures GPIO 0 as an active-low push button with an interrupt.
+- Reads the potentiometer using the ADC oneshot driver every 30 ms.
+- Converts the ADC reading into an approximate voltage in millivolts.
+- Converts the potentiometer position into a PWM duty cycle for the motor.
+- Blinks an LED connected to GPIO 2 every two seconds.
+- Prints the ADC reading, calculated voltage, and PWM value to the serial monitor.
 
-## How to use example
+The button interrupt sends an event to a FreeRTOS queue. When the button is
+pressed, the button task temporarily suspends the potentiometer-controlled
+motor task, moves the motor to one position, waits one second, moves it to the
+other position, waits another second, and then resumes normal potentiometer
+control.
 
-### Hardware Required
+## FreeRTOS tasks
 
-* A development board with ESP SoC
-* A USB cable for power supply and programming
+| Task | Purpose |
+| --- | --- |
+| `task_led_blink` | Blinks the status LED on GPIO 2. |
+| `task_read_pot` | Reads the potentiometer using ADC2 channel 9. |
+| `task_motor_position` | Generates the 50 Hz PWM signal and updates motor position. |
+| `task_button_movement` | Responds to button presses and performs the fixed movement sequence. |
 
-In this example, you need to connect a voltage source (e.g. a DC power supply) to the GPIO pins specified in `oneshot_read_main.c` (see the macros defined on the top of the source file). Feel free to modify the pin setting.
+## Pin assignments
 
-### Build and Flash
+| Function | GPIO |
+| --- | ---: |
+| Push button | 0 |
+| Blink LED | 2 |
+| Potentiometer ground | 33 |
+| Potentiometer supply | 14 |
+| Motor/servo PWM output | 15 |
 
-Build the project and flash it to the board, then run monitor tool to view serial output:
+The exact ADC channel-to-GPIO mapping depends on the ESP32 target and board.
+Check the board's pinout before wiring the potentiometer.
 
-```
+## Requirements
+
+- ESP-IDF installed and configured
+- A compatible ESP32 development board
+- USB cable
+- Potentiometer
+- LED and current-limiting resistor
+- Push button
+- Motor or servo compatible with the PWM output
+
+## Build, flash, and monitor
+
+From the project directory, connect the ESP32 and run:
+
+```bash
+idf.py set-target esp32
+idf.py build
 idf.py -p PORT flash monitor
 ```
 
-(To exit the serial monitor, type ``Ctrl-]``.)
+Replace `PORT` with the serial port for your board, such as `/dev/cu.usbserial-XXXX`.
+To exit the serial monitor, press `Ctrl-]`.
 
-See the Getting Started Guide for full steps to configure and use ESP-IDF to build projects.
+The application logs values similar to:
 
-## Example Output
-
-Running this example, you will see the following log output on the serial monitor:
-
-```
-I (304) ADC_ONESHOT: calibration scheme version is Curve Fitting
-I (304) ADC_ONESHOT: calibration scheme version is Curve Fitting
-I (314) ADC_ONESHOT: ADC1 Channel[2] Raw Data: 0
-I (314) ADC_ONESHOT: ADC1 Channel[2] Cali Voltage: 0 mV
-I (1324) ADC_ONESHOT: ADC1 Channel[3] Raw Data: 664
-I (1324) ADC_ONESHOT: ADC1 Channel[3] Cali Voltage: 559 mV
-I (2324) ADC_ONESHOT: ADC2 Channel[0] Raw Data: 580
-I (2324) ADC_ONESHOT: ADC2 Channel[0] Cali Voltage: 498 mV
-I (3324) ADC_ONESHOT: ADC1 Channel[2] Raw Data: 0
-I (3324) ADC_ONESHOT: ADC1 Channel[2] Cali Voltage: 0 mV
-I (4324) ADC_ONESHOT: ADC1 Channel[3] Raw Data: 666
-I (4324) ADC_ONESHOT: ADC1 Channel[3] Cali Voltage: 561 mV
-I (5324) ADC_ONESHOT: ADC2 Channel[0] Raw Data: 575
-I (5324) ADC_ONESHOT: ADC2 Channel[0] Cali Voltage: 495 mV
-...
+```text
+Hello! ADC2 Channel2 Raw Data: 1234 994 227
 ```
 
-## Troubleshooting
-
-If following warning is printed out, it means the calibration required eFuse bits are not burnt correctly on your board. The calibration will be skipped. Only raw data will be printed out.
-```
-W (300) ADC_ONESHOT: eFuse not burnt, skip calibration
-I (1310) ADC_ONESHOT: ADC1 Channel[2] Raw Data: 0
-```
+These values represent the raw ADC reading, estimated voltage in millivolts,
+and current PWM duty-cycle value.
